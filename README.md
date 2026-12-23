@@ -22,7 +22,6 @@ The server reads the onesync convar automatically. Legacy and Infinity use serve
 
 ## Credits
 
-- 3dme and 3ddo: original manifests credit Mart475 / Universal Development and Elio.
 - Dice script: Gold14567.
 
 Source repositories
