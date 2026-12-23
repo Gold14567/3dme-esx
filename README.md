@@ -22,7 +22,10 @@ The server reads the onesync convar automatically. Legacy and Infinity use serve
 
 ## Credits
 
-Based on the original 3dme and 3ddo resources credited to Mart475 / Universal Development and Elio, and RollDice credited to SpecialStos. Original repositories
+- 3dme and 3ddo: original manifests credit Mart475 / Universal Development and Elio.
+- Dice script: Gold14567.
+
+Source repositories
 
 - https://github.com/Gold14567/3dme-esx
 - https://github.com/Gold14567/3ddo-esx
