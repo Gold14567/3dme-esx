@@ -1,95 +1,92 @@
-ESX                           = nil
+local active = {}
 
-Citizen.CreateThread(function()
-	while ESX == nil do
-		TriggerEvent('esx:getSharedObject', function(obj) ESX = obj end)
-		Citizen.Wait(0)
-	end
+local styles = {
+    me = { color = { 165, 82, 136 }, label = 'ME' },
+    ['do'] = { color = { 45, 123, 99 }, label = 'DO' },
+    roll = { color = { 165, 82, 136 }, label = 'ROLL' }
+}
 
-	while ESX.GetPlayerData().job == nil do
-		Citizen.Wait(20000)
-	end
+local function escapeHtml(text)
+    return (text:gsub('&', '&amp;'):gsub('<', '&lt;'):gsub('>', '&gt;'):gsub('"', '&quot;'):gsub("'", '&#39;'))
+end
 
-	PlayerData = ESX.GetPlayerData()
+local function streamedPed(serverId)
+    local player = GetPlayerFromServerId(serverId)
+    if player == -1 or not NetworkIsPlayerActive(player) then return nil end
+    local ped = GetPlayerPed(player)
+    if ped == 0 or not DoesEntityExist(ped) then return nil end
+    return ped
+end
+
+local function submit(kind, raw)
+    local text = raw:match('^%S+%s+(.+)$')
+    if text then TriggerServerEvent('roleplay3d:emote', kind, text) end
+end
+
+RegisterCommand('me', function(_, _, raw) submit('me', raw) end, false)
+RegisterCommand('do', function(_, _, raw) submit('do', raw) end, false)
+
+RegisterNetEvent('roleplay3d:show', function(serverId, kind, name, message)
+    local style = styles[kind]
+    if not style or type(name) ~= 'string' or type(message) ~= 'string' then return end
+    local ped = streamedPed(serverId)
+    if not ped then return end
+    local distance = #(GetEntityCoords(ped) - GetEntityCoords(PlayerPedId()))
+    if distance > Config.Distance then return end
+
+    TriggerEvent('chat:addMessage', {
+        color = style.color,
+        args = { style.label .. ' | ' .. escapeHtml(name), escapeHtml(message) }
+    })
+    local line = { id = serverId, text = message, color = style.color, expires = GetGameTimer() + Config.Duration }
+    active[#active + 1] = line
 end)
-Citizen.CreateThread(function()
-	TriggerEvent('chat:addSuggestion', '/me', 'Eylem belirtmek için emote kullanımı.')
-end)
 
-local nbrDisplaying = 1
+local function drawText(coords, text, color)
+    local visible, x, y = World3dToScreen2d(coords.x, coords.y, coords.z)
+    if not visible then return end
+    SetTextScale(0.5, 0.5)
+    SetTextFont(0)
+    SetTextProportional(true)
+    SetTextColour(color[1], color[2], color[3], 255)
+    SetTextCentre(true)
+    SetTextEntry('STRING')
+    AddTextComponentString(text)
+    DrawText(x, y)
+end
 
-RegisterCommand('me', function(source, args, raw)
-    local text = string.sub(raw, 4)
-    TriggerServerEvent('3dme:shareDisplay',' ~s~' .. text)
-    ESX.TriggerServerCallback('jeux:sex', function(firstname,lastname)
-        text =  '<b>' .. firstname ..' '..  lastname .. '</b> ' .. text
-        TriggerServerEvent('3dme:chat',text)
-    end)
-end)
-
-RegisterNetEvent('3dme:triggerDisplay')
-AddEventHandler('3dme:triggerDisplay', function(text, source)
-    local offset = 1 + (nbrDisplaying*0.22)
-    Display(GetPlayerFromServerId(source), text, offset)
-end)
-RegisterNetEvent('3dme:chatyaz')
-AddEventHandler('3dme:chatyaz', function(text, source)
-    chat(GetPlayerFromServerId(source), text)
-end)
-function Display(mePlayer, text, offset)
-    local displaying = true
-    Citizen.CreateThread(function()
-        Wait(8000)
-        displaying = false
-    end)
-	
-    Citizen.CreateThread(function()
-        nbrDisplaying = nbrDisplaying + 1
-
-        while displaying do
-            Wait(0)
-            local coordsMe = GetEntityCoords(GetPlayerPed(mePlayer), false)
-            local coords = GetEntityCoords(PlayerPedId(), false)
-            local dist = Vdist2(coordsMe, coords)
-            if dist < 500 then
-                 DrawText3D(coordsMe['x'], coordsMe['y'], coordsMe['z']+offset-0.900, text)
+CreateThread(function()
+    while true do
+        if #active == 0 then
+            Wait(250)
+        else
+            local now = GetGameTimer()
+            local stacks = {}
+            for i = #active, 1, -1 do
+                local line = active[i]
+                if now >= line.expires then
+                    table.remove(active, i)
+                else
+                    local ped = streamedPed(line.id)
+                    if ped then
+                        local coords = GetEntityCoords(ped)
+                        if #(coords - GetEntityCoords(PlayerPedId())) <= Config.Distance then
+                            local level = stacks[line.id] or 0
+                            stacks[line.id] = level + 1
+                            drawText(vector3(coords.x, coords.y, coords.z + 1.0 + level * 0.22), line.text, line.color)
+                        end
+                    end
+                end
             end
+            Wait(0)
         end
-        nbrDisplaying = nbrDisplaying - 1
-    end)
-end
-function chat(mePlayer, text)
-    local coordsMe = GetEntityCoords(GetPlayerPed(mePlayer), false)
-    local coords = GetEntityCoords(PlayerPedId(), false)
-    local jeux = Vdist2(coordsMe, coords)
-
-    if jeux < 505 then
-
-        TriggerEvent('chat:addMessage', {
-            template = '<div class="chat-message do" style="background-color: rgba(132, 98, 170,100%); color:#fff">' .. text .. '</div>',
-            multiline = true,
-            args = { text}
-        })
- 
     end
-end
-function DrawText3D(x,y,z, text)
-  local onScreen, _x, _y = World3dToScreen2d(x, y, z)
-  local p = GetGameplayCamCoords()
-  local distance = GetDistanceBetweenCoords(p.x, p.y, p.z, x, y, z, 1)
-  local scale = (1 / distance) * 2
-  local fov = (1 / GetGameplayCamFov()) * 350
-  local scale = scale * fov
-  if onScreen then
-		SetTextScale(0.50, 0.50)
-		SetTextFont(0)
-		SetTextProportional(1)
-		SetTextColour(165, 82, 136, 255)
-		SetTextEntry("STRING")
-        SetTextCentre(1)
-		AddTextComponentString(text)
-		DrawText(_x,_y)
-		--local factor = (string.len(text)) / 370
-		--DrawRect(_x,_y+0.0125, 0.015+ factor, 0.03, 0, 0, 0, 22)
-    end
-end
+end)
+
+CreateThread(function()
+    TriggerEvent('chat:addSuggestion', '/me', 'Describe your action', { { name = 'text', help = 'Action' } })
+    TriggerEvent('chat:addSuggestion', '/do', 'Describe a scene or condition', { { name = 'text', help = 'Description' } })
+    TriggerEvent('chat:addSuggestion', '/' .. Config.RollCommand, 'Roll dice', {
+        { name = 'dice', help = 'Number of dice' }, { name = 'sides', help = 'Sides per die' }
+    })
+end)
